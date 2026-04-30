@@ -50,9 +50,40 @@ export default function Pricing() {
     fetchProducts();
   }, []);
 
-  // 处理支付请求(TODO)
+  // 处理支付请求
   const handlePayment = async (productId: string) => {
-    alert("支付逻辑待添加");
+    setLoading(true);
+    try {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+
+      if (!user) {
+        router.push("/signin");
+        return;
+      }
+
+      const response = await fetch("/api/checkout/providers/zpay/url", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ productId }),
+      });
+
+      const data = await response.json();
+
+      if (data.code === "success" && data.url) {
+        window.location.href = data.url;
+      } else {
+        alert(data.msg || "获取支付链接失败");
+      }
+    } catch (error) {
+      console.error("Payment error:", error);
+      alert("支付请求失败，请重试");
+    } finally {
+      setLoading(false);
+    }
   };
 
   // 显示加载状态
