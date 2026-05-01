@@ -3,7 +3,7 @@
 import { createClient } from "@/utils/supabase/client";
 import { User } from "@supabase/supabase-js";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 
 interface Subscription {
   id: string;
@@ -26,6 +26,8 @@ interface Transaction {
   trade_status: string;
   is_subscription: boolean;
   created_at: string;
+  subscription_start_date?: string;
+  subscription_end_date?: string;
 }
 
 interface DashboardClientProps {
@@ -34,12 +36,6 @@ interface DashboardClientProps {
   transactions?: Transaction[];
   isSubscriber?: boolean;
 }
-
-const PRODUCT_NAMES: Record<string, string> = {
-  "basic-onetime": "基础版地图制作教程",
-  "pro-monthly": "专业版地图制作教程 (月付)",
-  "pro-yearly": "专业版地图制作教程 (年付)",
-};
 
 const STATUS_TEXT: Record<string, string> = {
   PENDING: "待支付",
@@ -60,8 +56,33 @@ export default function DashboardClient({ user, subscription, transactions = [],
   const [userIsSubscriber, setUserIsSubscriber] = useState(false);
   const supabase = createClient();
 
+  const fetchSubscriptionData = useCallback(async (userId: string) => {
+    const { data: sub } = await supabase
+      .from("user_subscriptions")
+      .select("*")
+      .eq("user_id", userId)
+      .eq("status", "active")
+      .single();
+
+    const { data: allSubs } = await supabase
+      .from("user_subscriptions")
+      .select("*")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false });
+
+    const { data: txs } = await supabase
+      .from("zpay_transactions")
+      .select("*")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false });
+
+    setCurrentSubscription(sub);
+    setCurrentTransactions(txs || []);
+    setUserIsSubscriber(!!(allSubs && allSubs.length > 0));
+  }, [supabase]);
+
   useEffect(() => {
-    const getUserFromClient = async () => {
+    const initUser = async () => {
       if (user) {
         setCurrentUser(user);
         setCurrentSubscription(subscription || null);
@@ -83,8 +104,46 @@ export default function DashboardClient({ user, subscription, transactions = [],
       }
     };
 
-    getUserFromClient();
+    initUser();
   }, [user, subscription, transactions, isSubscriber, supabase]);
+
+  useEffect(() => {
+    if (!currentUser?.id) return;
+
+    fetchSubscriptionData(currentUser.id);
+
+    const channel = supabase
+      .channel("dashboard-realtime")
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "user_subscriptions",
+          filter: `user_id=eq.${currentUser.id}`,
+        },
+        () => {
+          fetchSubscriptionData(currentUser.id);
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "zpay_transactions",
+          filter: `user_id=eq.${currentUser.id}`,
+        },
+        () => {
+          fetchSubscriptionData(currentUser.id);
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [currentUser?.id, supabase, fetchSubscriptionData]);
 
   const handleSignOut = async () => {
     await supabase.auth.signOut();
