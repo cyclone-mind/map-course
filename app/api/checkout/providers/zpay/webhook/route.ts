@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
 import { createServerAdminClient } from "@/utils/supabase/server";
 
+export const dynamic = 'force-dynamic';
+
 const ZPAY_KEY = process.env.ZPAY_KEY!;
 
 // 验证 ZPay 回调签名：排除 sign/sign_type 后按字典序拼接参数，末尾加密钥，MD5 比对
