@@ -51,7 +51,7 @@ export async function GET(request: NextRequest) {
     const sign_type = searchParams.get("sign_type");
 
     if (!pid || !out_trade_no || !trade_status || !sign) {
-      return NextResponse.text("fail", { status: 400 });
+      return new NextResponse("fail", { status: 400 });
     }
 
     const params: Record<string, string> = {
@@ -69,7 +69,7 @@ export async function GET(request: NextRequest) {
 
     if (!verifySign(params)) {
       console.error("Sign verification failed");
-      return NextResponse.text("fail", { status: 400 });
+      return new NextResponse("fail", { status: 400 });
     }
 
     const adminClient = createServerAdminClient();
@@ -83,7 +83,7 @@ export async function GET(request: NextRequest) {
 
     if (fetchError || !transaction) {
       console.error("Transaction not found:", out_trade_no);
-      return NextResponse.text("fail", { status: 404 });
+      return new NextResponse("fail", { status: 404 });
     }
 
     // 验证回调金额与本地记录一致，防止数据篡改
@@ -93,13 +93,13 @@ export async function GET(request: NextRequest) {
       console.error(
         `Money mismatch: stored=${storedMoney}, received=${receivedMoney}`
       );
-      return NextResponse.text("fail", { status: 400 });
+      return new NextResponse("fail", { status: 400 });
     }
 
     // 幂等性检查：已成功的交易直接返回，避免重复处理
     if (transaction.trade_status === "SUCCESS") {
       console.log("Transaction already processed:", out_trade_no);
-      return NextResponse.text("success", { status: 200 });
+      return new NextResponse("success", { status: 200 });
     }
 
     // 支付失败：更新交易状态为 CLOSED
@@ -109,7 +109,7 @@ export async function GET(request: NextRequest) {
         .update({ trade_status: "CLOSED", updated_at: new Date().toISOString() })
         .eq("out_trade_no", out_trade_no!);
 
-      return NextResponse.text("success", { status: 200 });
+      return new NextResponse("success", { status: 200 });
     }
 
     await adminClient
@@ -184,9 +184,9 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    return NextResponse.text("success", { status: 200 });
+    return new NextResponse("success", { status: 200 });
   } catch (error) {
     console.error("Webhook error:", error);
-    return NextResponse.text("fail", { status: 500 });
+    return new NextResponse("fail", { status: 500 });
   }
 }

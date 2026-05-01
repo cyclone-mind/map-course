@@ -59,11 +59,11 @@ function generateOutTradeNo(): string {
 }
 
 // 构建签名：按字典序拼接参数，末尾添加密钥，MD5哈希
-// 注意：ZPay 要求 sign_type 也参与签名，即使其为空值
+// sign_type 不参与签名计算，固定为 MD5
 function buildSign(params: Record<string, string>): string {
   const sortedKeys = Object.keys(params).sort();
   const signStr = sortedKeys
-    .filter((key) => key !== "sign")
+    .filter((key) => key !== "sign" && key !== "sign_type" && params[key])
     .map((key) => `${key}=${params[key]}`)
     .join("&");
 
@@ -72,6 +72,7 @@ function buildSign(params: Record<string, string>): string {
 }
 
 export async function POST(request: NextRequest) {
+  console.log("ZPAY_KEY:", JSON.stringify(ZPAY_KEY));
   try {
     const supabase = createServerSupabaseClient();
     const {
