@@ -51,16 +51,19 @@ const products: Record<string, Product> = {
   },
 };
 
+// 生成唯一订单号：时间戳 + 随机字符串
 function generateOutTradeNo(): string {
   const timestamp = Date.now();
   const random = Math.random().toString(36).substring(2, 15);
   return `${timestamp}${random}`;
 }
 
+// 构建签名：按字典序拼接参数，末尾添加密钥，MD5哈希
+// 注意：ZPay 要求 sign_type 也参与签名，即使其为空值
 function buildSign(params: Record<string, string>): string {
   const sortedKeys = Object.keys(params).sort();
   const signStr = sortedKeys
-    .filter((key) => key !== "sign" && params[key])
+    .filter((key) => key !== "sign")
     .map((key) => `${key}=${params[key]}`)
     .join("&");
 
@@ -96,10 +99,12 @@ export async function POST(request: NextRequest) {
     const outTradeNo = generateOutTradeNo();
     const money = product.price;
     const name = product.name;
+    // param 用于传递订阅类型，webhook 回调时解析以处理订阅续期
     const param = product.isSubscription
       ? `subscription:${product.subscriptionPeriod}`
       : "onetime";
 
+    // 构建支付参数，sign 稍后生成
     const params: Record<string, string> = {
       name,
       money,
@@ -111,6 +116,7 @@ export async function POST(request: NextRequest) {
       sign_type: "MD5",
     };
 
+    // 订阅产品：计算订阅周期，提前插入带订阅信息的交易记录
     if (product.isSubscription && product.subscriptionPeriod) {
       const days =
         product.subscriptionPeriod === "monthly"

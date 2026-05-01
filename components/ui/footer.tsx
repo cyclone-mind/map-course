@@ -38,7 +38,7 @@ export default function Footer() {
               <li>
                 <a
                   className="flex justify-center items-center text-blue-600 bg-blue-100 hover:text-white hover:bg-blue-600 rounded-full transition duration-150 ease-in-out"
-                  href="https://x.com/yihui_indie"
+                  href="https://x.com/Zhoushu9763"
                   target="_blank"
                   aria-label="推特"
                 >
@@ -54,7 +54,7 @@ export default function Footer() {
               <li className="ml-4">
                 <a
                   className="flex justify-center items-center text-blue-600 bg-blue-100 hover:text-white hover:bg-blue-600 rounded-full transition duration-150 ease-in-out"
-                  href="https://space.bilibili.com/39930228"
+                  href=""
                   target="_blank"
                   aria-label="B站"
                 >
