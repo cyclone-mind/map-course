@@ -3,21 +3,18 @@ import { createServerSupabaseClient } from "@/utils/supabase/server";
 import { redirect } from "next/navigation";
 import React from "react";
 
-// 使用服务器组件的Context API进行数据传递
 export async function generateMetadata() {
-  // 创建服务器端Supabase客户端
   const supabase = createServerSupabaseClient();
 
-  // 获取用户信息
   const {
     data: { user },
   } = await supabase.auth.getUser();
 
   return {
     title: user
-      ? `${user.email} 的个人中心 - AI编程学习`
-      : "个人中心 - AI编程学习",
-    description: "AI编程学习平台个人中心页面",
+      ? `${user.email} 的个人中心 - 地图制作学习`
+      : "个人中心 - 地图制作学习",
+    description: "地图制作学习平台个人中心页面",
   };
 }
 
@@ -26,29 +23,50 @@ export default async function DashboardLayout({
 }: {
   children: React.ReactNode;
 }) {
-  // 创建服务器端Supabase客户端
   const supabase = createServerSupabaseClient();
 
-  // 获取用户信息
   const {
     data: { user },
   } = await supabase.auth.getUser();
 
-  // 如果用户未登录，重定向到登录页面
   if (!user) {
     redirect("/signin?redirect=/dashboard");
   }
 
-  // 将用户数据和订阅信息放到全局对象供页面组件使用
   (global as any).__dashboardUser = user;
+
+  const { data: subscription } = await supabase
+    .from("user_subscriptions")
+    .select("*")
+    .eq("user_id", user.id)
+    .eq("status", "active")
+    .single();
+
+  // 获取用户所有订阅记录，用于判断是否是会员
+  const { data: allSubscriptions } = await supabase
+    .from("user_subscriptions")
+    .select("*")
+    .eq("user_id", user.id)
+    .order("created_at", { ascending: false });
+
+  const isSubscriber = allSubscriptions && allSubscriptions.length > 0;
+
+  (global as any).__dashboardSubscription = subscription;
+  (global as any).__dashboardIsSubscriber = isSubscriber;
+
+  const { data: transactions } = await supabase
+    .from("zpay_transactions")
+    .select("*")
+    .eq("user_id", user.id)
+    .order("created_at", { ascending: false });
+
+  (global as any).__dashboardTransactions = transactions;
 
   return (
     <section className="relative">
-      {/* 顶部导航栏 */}
       <div className="bg-white shadow-sm py-4 fixed w-full z-10">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 flex items-center justify-between">
           <div className="flex items-center space-x-4">
-            {/* 返回首页按钮 */}
             <Link
               href="/"
               className="text-gray-600 hover:text-blue-600 flex items-center"
@@ -76,7 +94,6 @@ export default async function DashboardLayout({
 
       <div className="max-w-6xl mx-auto px-4 sm:px-6">
         <div className="pt-32 pb-12 md:pt-40 md:pb-20">
-          {/* 直接渲染children，不再尝试传递props */}
           {children}
         </div>
       </div>

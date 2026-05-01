@@ -5,21 +5,68 @@ import { User } from "@supabase/supabase-js";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
-interface DashboardClientProps {
-  user?: User | null;
+interface Subscription {
+  id: string;
+  user_id: string;
+  product_id: string;
+  subscription_start_date: string;
+  subscription_end_date: string;
+  status: string;
 }
 
-export default function DashboardClient({ user }: DashboardClientProps) {
+interface Transaction {
+  id: string;
+  out_trade_no: string;
+  user_id: string;
+  product_id: string;
+  name: string;
+  money: number;
+  type: string;
+  param: string;
+  trade_status: string;
+  is_subscription: boolean;
+  created_at: string;
+}
+
+interface DashboardClientProps {
+  user?: User | null;
+  subscription?: Subscription | null;
+  transactions?: Transaction[];
+  isSubscriber?: boolean;
+}
+
+const PRODUCT_NAMES: Record<string, string> = {
+  "basic-onetime": "基础版地图制作教程",
+  "pro-monthly": "专业版地图制作教程 (月付)",
+  "pro-yearly": "专业版地图制作教程 (年付)",
+};
+
+const STATUS_TEXT: Record<string, string> = {
+  PENDING: "待支付",
+  SUCCESS: "支付成功",
+  CLOSED: "已关闭",
+};
+
+const TYPE_TEXT: Record<string, string> = {
+  alipay: "支付宝",
+  wxpay: "微信支付",
+};
+
+export default function DashboardClient({ user, subscription, transactions = [], isSubscriber = false }: DashboardClientProps) {
   const [loading, setLoading] = useState(true);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [currentSubscription, setCurrentSubscription] = useState<Subscription | null>(null);
+  const [currentTransactions, setCurrentTransactions] = useState<Transaction[]>([]);
+  const [userIsSubscriber, setUserIsSubscriber] = useState(false);
   const supabase = createClient();
 
-  // 如果props中的user为undefined，尝试从客户端获取用户
   useEffect(() => {
     const getUserFromClient = async () => {
-      console.log("user", user);
       if (user) {
         setCurrentUser(user);
+        setCurrentSubscription(subscription || null);
+        setCurrentTransactions(transactions);
+        setUserIsSubscriber(isSubscriber);
         setLoading(false);
         return;
       }
@@ -37,14 +84,44 @@ export default function DashboardClient({ user }: DashboardClientProps) {
     };
 
     getUserFromClient();
-  }, [user, supabase]);
+  }, [user, subscription, transactions, isSubscriber, supabase]);
 
   const handleSignOut = async () => {
     await supabase.auth.signOut();
     window.location.href = "/";
   };
 
-  // 显示加载状态
+  const handleTransactionAction = async (tx: Transaction) => {
+    if (tx.trade_status === "PENDING") {
+      const response = await fetch("/api/checkout/providers/zpay/url", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ productId: tx.product_id }),
+      });
+      const data = await response.json();
+      if (data.url) {
+        window.location.href = data.url;
+      }
+    } else if (tx.trade_status === "SUCCESS") {
+      const startDate = tx.subscription_start_date
+        ? new Date(tx.subscription_start_date).toLocaleDateString("zh-CN")
+        : "N/A";
+      const endDate = tx.subscription_end_date
+        ? new Date(tx.subscription_end_date).toLocaleDateString("zh-CN")
+        : "N/A";
+      alert(
+        `订单详情\n\n` +
+        `商品名称: ${tx.name}\n` +
+        `订单号: ${tx.out_trade_no}\n` +
+        `支付方式: ${TYPE_TEXT[tx.type] || tx.type}\n` +
+        `支付金额: ¥${tx.money.toFixed(2)}\n` +
+        `交易状态: ${STATUS_TEXT[tx.trade_status] || tx.trade_status}\n` +
+        `订阅开始: ${startDate}\n` +
+        `订阅结束: ${endDate}`
+      );
+    }
+  };
+
   if (loading) {
     return (
       <div className="max-w-4xl mx-auto">
@@ -55,7 +132,6 @@ export default function DashboardClient({ user }: DashboardClientProps) {
     );
   }
 
-  // 用户未登录
   if (!currentUser) {
     return (
       <div className="max-w-4xl mx-auto">
@@ -72,9 +148,12 @@ export default function DashboardClient({ user }: DashboardClientProps) {
     );
   }
 
+  const formatDate = (dateStr: string) => {
+    return new Date(dateStr).toLocaleDateString("zh-CN");
+  };
+
   return (
     <div className="max-w-4xl mx-auto">
-      {/* 用户信息 */}
       <div className="mb-8 bg-white p-6 rounded-lg shadow-sm">
         <div className="flex flex-col md:flex-row justify-between items-start">
           <div>
@@ -82,6 +161,27 @@ export default function DashboardClient({ user }: DashboardClientProps) {
             <p className="text-gray-600 mb-2">
               <span className="font-medium">邮箱:</span> {currentUser.email}
             </p>
+            {userIsSubscriber && currentSubscription ? (
+              <p className="text-gray-600 mb-2">
+                <span className="font-medium">会员状态:</span>{" "}
+                <span className="text-green-600">active</span>
+                <span className="text-gray-500 ml-2">
+                  (有效期至: {formatDate(currentSubscription.subscription_end_date)})
+                </span>
+              </p>
+            ) : (
+              <div className="flex items-center gap-3">
+                <span className="px-2 py-1 text-xs font-semibold rounded-full bg-gray-100 text-gray-600">
+                  免费用户
+                </span>
+                <Link
+                  href="/?#pricing"
+                  className="text-sm text-blue-600 hover:text-blue-800 font-medium"
+                >
+                  升级到专业版 →
+                </Link>
+              </div>
+            )}
           </div>
           <div className="mt-4 md:mt-0">
             <button
@@ -92,6 +192,65 @@ export default function DashboardClient({ user }: DashboardClientProps) {
             </button>
           </div>
         </div>
+      </div>
+
+      <div className="mb-8 bg-white p-6 rounded-lg shadow-sm">
+        <h2 className="h3 font-cabinet-grotesk mb-4">购买历史</h2>
+        {currentTransactions.length === 0 ? (
+          <p className="text-gray-500 text-center py-8">暂无购买记录</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="min-w-full divide-y divide-gray-200">
+              <thead className="bg-gray-50">
+                <tr>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">商品名称</th>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">购买日期</th>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">价格</th>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">状态</th>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">操作</th>
+                </tr>
+              </thead>
+              <tbody className="bg-white divide-y divide-gray-200">
+                {currentTransactions.map((tx) => (
+                  <tr key={tx.id}>
+                    <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-900">
+                      {tx.name}
+                    </td>
+                    <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-500">
+                      {formatDate(tx.created_at)}
+                    </td>
+                    <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-900">
+                      ¥{tx.money.toFixed(2)}
+                    </td>
+                    <td className="px-4 py-4 whitespace-nowrap">
+                      <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${
+                        tx.trade_status === "SUCCESS"
+                          ? "bg-green-100 text-green-800"
+                          : tx.trade_status === "PENDING"
+                          ? "bg-yellow-100 text-yellow-800"
+                          : "bg-gray-100 text-gray-800"
+                      }`}>
+                        {STATUS_TEXT[tx.trade_status] || tx.trade_status}
+                      </span>
+                    </td>
+                    <td className="px-4 py-4 whitespace-nowrap text-sm">
+                      <button
+                        onClick={() => handleTransactionAction(tx)}
+                        className={`${
+                          tx.trade_status === "PENDING"
+                            ? "text-blue-600 hover:text-blue-800"
+                            : "text-gray-600 hover:text-gray-800"
+                        }`}
+                      >
+                        {tx.trade_status === "PENDING" ? "去支付" : "查看详情"}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </div>
   );
